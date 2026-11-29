@@ -72,10 +72,10 @@ Check the Console list when submitting. The exact tag names change and some of t
 
 All three are placeholders until confirmed.
 
-- Email: `support@sequrin.com` (needs confirmation that the mailbox exists and is read). Do not use the founder's personal address on the listing.
-- Website: `https://sequrin.com` (confirm the Cunner page URL once it exists).
+- Email: `support@sequrin.com` (confirmed by the owner 29 Nov 2026; forwards to a read mailbox).
+- Website: `https://sequrin.com` (set).
 - Phone: leave blank. Play does not require it.
-- Privacy policy URL: `https://sequrin.com/cunner/privacy` (placeholder, the page does not exist yet). Required before the listing can be published.
+- Privacy policy URL: `https://sequrin.com/cunner/privacy` (entered in the console; the page must be live before review).
 
 ## Release notes, version 1.0
 

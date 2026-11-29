@@ -13,7 +13,7 @@ android {
         applicationId = "com.sequrin.cunner"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0"
         // -PapiBase=http://10.0.2.2:8090 points a test build at a local copy of the API.
         val apiBase = providers.gradleProperty("apiBase").getOrElse("https://api-cunner.sequrin.com")

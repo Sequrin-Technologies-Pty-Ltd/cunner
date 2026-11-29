@@ -27,4 +27,4 @@ Nothing on the server identifies a person. There is nothing to request deletion 
 
 ## Questions
 
-Write to sbusiso@mdingi.co.za. The full privacy policy is at https://sequrin.com/cunner/privacy.
+Write to support@sequrin.com. The full privacy policy is at https://sequrin.com/cunner/privacy.

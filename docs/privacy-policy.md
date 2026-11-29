@@ -6,7 +6,7 @@ Cunner is a period tracker for Android with one extra function: pressing a volum
 
 ## Who is responsible
 
-Sequrin Technologies (Pty) Ltd, South Africa, is the responsible party under the Protection of Personal Information Act (POPIA). Contact: sbusiso@mdingi.co.za.
+Sequrin Technologies (Pty) Ltd, South Africa, is the responsible party under the Protection of Personal Information Act (POPIA). Contact: support@sequrin.com.
 
 ## What stays on your phone
 
@@ -49,11 +49,11 @@ Location. Your phone's contact list. Device identifiers such as the IMEI or adve
 
 ## Your emergency contacts
 
-The people you list are phoned on your instruction and nobody else's. Their name and number are entered by you, stay on your phone, and reach the server only inside a trigger or a test call. Each call says who it is for and asks them to press 1. A contact who does not want to be called can ask you to remove them, or write to sbusiso@mdingi.co.za.
+The people you list are phoned on your instruction and nobody else's. Their name and number are entered by you, stay on your phone, and reach the server only inside a trigger or a test call. Each call says who it is for and asks them to press 1. A contact who does not want to be called can ask you to remove them, or write to support@sequrin.com.
 
 ## Your rights under POPIA
 
-You may ask what personal information Sequrin holds about you, ask for it to be corrected or deleted, object to processing, and complain to the Information Regulator of South Africa (inforeg.justice.gov.za). In most cases Sequrin holds nothing about you. Write to sbusiso@mdingi.co.za.
+You may ask what personal information Sequrin holds about you, ask for it to be corrected or deleted, object to processing, and complain to the Information Regulator of South Africa (inforeg.justice.gov.za). In most cases Sequrin holds nothing about you. Write to support@sequrin.com.
 
 ## Deleting your data
 
@@ -71,4 +71,4 @@ If this policy changes, the new version is published at the address above with a
 
 ## Contact
 
-Sequrin Technologies (Pty) Ltd, South Africa. sbusiso@mdingi.co.za.
+Sequrin Technologies (Pty) Ltd, South Africa. support@sequrin.com.

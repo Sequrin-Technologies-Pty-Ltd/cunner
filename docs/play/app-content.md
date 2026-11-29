@@ -383,7 +383,7 @@ sequrin.com. It must say, in plain words:
 - No location, no analytics, no ads, no accounts.
 - The user can erase everything in Settings.
 
-Contact address: the founder's address sbusiso@mdingi.co.za. If a company address is needed instead,
+Contact address: support@sequrin.com (confirmed by the owner). If another address is needed instead,
 use support@sequrin.com and CONFIRM that mailbox exists and is read.
 
 **CONFIRM 5. Edge access logs.** The API process itself logs no request lines and no IP addresses.

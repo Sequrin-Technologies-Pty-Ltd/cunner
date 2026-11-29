@@ -83,6 +83,8 @@ private val Scheme = lightColorScheme(
     surfaceVariant = Color(0xFFF5F5F5), onSurfaceVariant = Muted, outline = Line,
 )
 
+const val PRIVACY_URL = "https://sequrin.com/cunner/privacy"
+
 enum class Tab { Today, History, Settings }
 
 @Composable
@@ -333,6 +335,7 @@ fun SettingsScreen(store: Store, version: Int, openContacts: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
         Small("Cunner ${BuildConfig.VERSION_NAME}. Made by Sequrin Technologies. Source: github.com/Sequrin-Technologies-Pty-Ltd/cunner")
+        TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Privacy policy", color = Accent, fontSize = 13.sp) }
     }
     if (pinDialog) PinDialog(onDone = { pin -> if (pin != null) store.setPin(pin); pinDialog = false })
     if (eraseDialog) AlertDialog(onDismissRequest = { eraseDialog = false }, title = { Text("Erase everything?") },
