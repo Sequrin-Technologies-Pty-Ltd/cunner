@@ -82,7 +82,7 @@ enum class Tab { Today, History, Settings }
 fun CunnerUi(store: Store, trigger: Trigger) {
     MaterialTheme(colorScheme = Scheme) {
         var unlocked by remember { mutableStateOf(!store.lockOn) }
-        val version by store.version
+        val version = store.version.value  // read here so settings changes (onboarding, lock, contacts) recompose this
         if (!unlocked) { LockScreen(store) { unlocked = true }; return@MaterialTheme }
         if (!store.onboarded) { Onboarding(store); return@MaterialTheme }
         var tab by remember { mutableStateOf(Tab.Today) }
@@ -150,7 +150,7 @@ fun TodayScreen(store: Store, open: (LocalDate) -> Unit) {
             Legend(AccentSoft, "Predicted", border = true)
             Legend(Color.White, "Logged", dot = true)
         }
-        Small("Tap a day to log it. Long-press is not needed: a period day is set from the day's page.", Modifier.padding(top = 8.dp))
+        Small("Tap a day to log it.", Modifier.padding(top = 8.dp))
     }
 }
 
