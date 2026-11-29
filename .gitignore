@@ -1,0 +1,27 @@
+# secrets and local state: never committed
+*.jks
+*.keystore
+keystore.properties
+local.properties
+google-services.json
+firebase.properties
+service-account*.json
+*.env
+.env*
+*.db
+*.sqlite
+
+# build output
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+android/.idea/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.deploy.env
+
+# working notes that name private infrastructure
+PLAN.md
