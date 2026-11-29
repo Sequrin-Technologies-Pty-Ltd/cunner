@@ -98,8 +98,8 @@ class Verifier:
             raise Refused("token too old")
         if nonce is not None and (req.get("nonce") or "").rstrip("=") != nonce.rstrip("="):
             raise Refused("nonce mismatch")
-        if request_hash is not None and (req.get("requestHash") or "") != request_hash:
-            raise Refused("request hash mismatch")
+        if request_hash is not None and request_hash not in ((req.get("requestHash") or ""), (req.get("nonce") or "").rstrip("=")):
+            raise Refused("request hash mismatch")  # a standard request carries it as requestHash, a classic one as the nonce
         if app.get("appRecognitionVerdict") != "PLAY_RECOGNIZED":
             raise Refused("app not recognised by Play")
         if app.get("packageName") != self.package:

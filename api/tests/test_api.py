@@ -183,10 +183,10 @@ class ApiTests(unittest.TestCase):
         return body["install_token"]
 
     def trigger(self, token, test=False, **extra):
-        body = {"install_token": token, "integrity_token": "t", "name": "Thandi", "contacts": CONTACTS, "test": test}
+        body = {"install_token": token, "name": "Thandi", "contacts": CONTACTS, "test": test}
         body.update(extra)
         raw = json.dumps(body).encode()
-        return self.api.trigger(body, raw)
+        return self.api.trigger(body, raw, "t")
 
     def test_install_needs_a_fresh_nonce_once(self):
         self.assertEqual(self.api.install({"nonce": "made-up", "integrity_token": "t"})[0], 400)
@@ -306,6 +306,8 @@ class IntegrityTests(unittest.TestCase):
         self.verifier(p).verify("t", request_hash=server.request_hash(raw), now_ms=1_000_000)
         with self.assertRaises(Refused):
             self.verifier(p).verify("t", request_hash=server.request_hash(b"other"), now_ms=1_000_000)
+        classic = self.payload(requestDetails__nonce=server.request_hash(raw))  # the classic API binds via the nonce
+        self.verifier(classic).verify("t", request_hash=server.request_hash(raw), now_ms=1_000_000)
 
 
 if __name__ == "__main__":

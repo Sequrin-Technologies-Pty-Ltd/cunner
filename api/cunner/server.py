@@ -3,7 +3,8 @@ https://api-cunner.sequrin.com). Four things, nothing else:
 
   POST /install           {integrity_token, nonce}        -> {install_token}   a per-install credential
   GET  /install/nonce                                     -> {nonce}           the nonce the install token asks for
-  POST /trigger           {install_token, integrity_token, name, contacts:[{name, phone}], test?}
+  POST /trigger           {install_token, name, contacts:[{name, phone}], test?}
+                          header X-Integrity-Token: a Play Integrity token bound to the SHA-256 of the body
                                                           -> {id, status}      phones the contacts, in order
   POST /calls/status, /calls/gather                       the voice provider's signed callbacks
   GET  /health                                            -> {ok}             the line is up; nothing else
@@ -110,14 +111,14 @@ class Api:
 
     # ---- trigger ----
 
-    def trigger(self, body, body_bytes):
+    def trigger(self, body, body_bytes, integrity_token=None):
         now = self.clock()
         h = _hash(str(body.get("install_token") or ""))
         inst = self.db.get("installs", "all", h)
         if not inst:
             return 401, {"error": "unknown install"}
         try:
-            self.verifier.verify(body.get("integrity_token"), request_hash=request_hash(body_bytes),
+            self.verifier.verify(integrity_token or body.get("integrity_token"), request_hash=request_hash(body_bytes),
                                  now_ms=int(now.timestamp() * 1000))
         except Refused as e:
             log.info("trigger refused: %s", e)
@@ -246,7 +247,7 @@ def make_handler(api, public_url):
             if path == "/install":
                 return self.send(*api.install(body))
             if path == "/trigger":
-                return self.send(*api.trigger(body, raw))
+                return self.send(*api.trigger(body, raw, self.headers.get("X-Integrity-Token")))
             self.send(404, {"error": "not found"})
 
     return Handler
