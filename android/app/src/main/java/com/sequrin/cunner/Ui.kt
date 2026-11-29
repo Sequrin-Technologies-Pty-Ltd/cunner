@@ -1,9 +1,13 @@
 package com.sequrin.cunner
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -82,6 +89,13 @@ enum class Tab { Today, History, Settings }
 fun CunnerUi(store: Store, trigger: Trigger) {
     MaterialTheme(colorScheme = Scheme) {
         var unlocked by remember { mutableStateOf(!store.lockOn) }
+        // the lock applies every time the app comes back from the background, not only on a cold start
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(lifecycle) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && store.lockOn) unlocked = false }
+            lifecycle.lifecycle.addObserver(obs)
+            onDispose { lifecycle.lifecycle.removeObserver(obs) }
+        }
         val version = store.version.value  // read here so settings changes (onboarding, lock, contacts) recompose this
         if (!unlocked) { LockScreen(store) { unlocked = true }; return@MaterialTheme }
         if (!store.onboarded) { Onboarding(store); return@MaterialTheme }
@@ -263,7 +277,7 @@ fun HistoryScreen(store: Store) {
 @Composable
 fun SettingsScreen(store: Store, version: Int, openContacts: () -> Unit) {
     val ctx = LocalContext.current
-    var name by remember(version) { mutableStateOf(store.holderName) }
+    var name by remember { mutableStateOf(store.holderName) }
     var pinDialog by remember { mutableStateOf(false) }
     var eraseDialog by remember { mutableStateOf(false) }
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -284,7 +298,7 @@ fun SettingsScreen(store: Store, version: Int, openContacts: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Period reminder"); Small("A notification two days before the predicted period.") }
             Switch(checked = store.remindersOn, onCheckedChange = { on ->
-                if (on && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                if (on && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() && android.os.Build.VERSION.SDK_INT >= 33)
                     notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 else { store.remindersOn = on; Reminders.schedule(ctx, on) }
             })
@@ -294,9 +308,23 @@ fun SettingsScreen(store: Store, version: Int, openContacts: () -> Unit) {
             Column(Modifier.weight(1f)) { Text("App lock"); Small(if (store.lockOn) "A PIN is asked for when the app opens." else "Ask for a PIN when the app opens.") }
             Switch(checked = store.lockOn, onCheckedChange = { on -> if (on) pinDialog = true else store.setPin(null) })
         }
+        if (store.lockOn) {
+            var noBiometrics by remember { mutableStateOf(false) }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Unlock with fingerprint or face")
+                    Small(if (noBiometrics) "This phone has no fingerprint, face or screen lock set up." else "The PIN still works as a fallback.")
+                }
+                Switch(checked = store.biometricOn, onCheckedChange = { on ->
+                    // Checked here, not just at unlock time, so the switch never claims something the phone cannot do.
+                    if (on && !canUseBiometrics(ctx)) noBiometrics = true else { noBiometrics = false; store.biometricOn = on }
+                })
+            }
+        }
         Spacer(Modifier.height(24.dp)); HorizontalDivider(color = Line); Spacer(Modifier.height(16.dp))
         Text("Your data", fontWeight = FontWeight.Medium)
-        Small("Everything you log stays on this phone. Nothing is backed up or sent anywhere. Your contacts are sent to Cunner's server only when you trigger a call, and are deleted once the calls end.")
+        Small("Everything you log stays on this phone. Nothing is backed up or sent anywhere. Your contacts are sent to Cunner's server only when you trigger a call, and are deleted within two hours.")
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT, store.export()), "Export"))
@@ -329,15 +357,42 @@ fun PinDialog(onDone: (String?) -> Unit) {
 
 @Composable
 fun LockScreen(store: Store, unlock: () -> Unit) {
+    val ctx = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var wait by remember { mutableStateOf(store.pinWait()) }
+    val biometrics = remember { store.biometricOn && canUseBiometrics(ctx) }
+    if (biometrics) LaunchedEffect(Unit) { showBiometricPrompt(ctx, unlock) }  // the prompt opens by itself; the PIN field stays underneath
+    if (wait > 0) LaunchedEffect(wait) { kotlinx.coroutines.delay(1000); wait = store.pinWait() }
+    fun tryPin() {
+        if (store.pinWait() > 0) { wait = store.pinWait(); return }
+        if (store.checkPin(pin)) unlock() else { wrong = true; store.pinFailed(); wait = store.pinWait(); pin = "" }
+    }
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Cunner", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(24.dp))
-        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8); wrong = false; if (store.checkPin(pin)) unlock() }, label = { Text("PIN") },
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), isError = wrong)
-        TextButton(onClick = { if (!store.checkPin(pin)) wrong = true else unlock() }) { Text("Open", color = Accent) }
+        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8); wrong = false }, label = { Text("PIN") }, enabled = wait == 0L,
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), isError = wrong,
+            supportingText = { if (wait > 0) Text("Try again in ${(wait + 999) / 1000} s") else if (wrong) Text("Wrong PIN") })
+        TextButton(enabled = wait == 0L && pin.length >= 4, onClick = { tryPin() }) { Text("Open", color = Accent) }
+        if (biometrics) OutlinedButton(onClick = { showBiometricPrompt(ctx, unlock) }, modifier = Modifier.padding(top = 16.dp), shape = RoundedCornerShape(8.dp)) { Text("Use fingerprint or face") }
     }
+}
+
+// Weak biometrics (most face unlocks) or the phone's own screen lock. Strong-only would leave many phones with nothing.
+private const val AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
+/** True when the phone has something enrolled that the prompt can use right now. */
+fun canUseBiometrics(ctx: Context) = BiometricManager.from(ctx).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+
+/** Opens the system prompt. Failure and cancel do nothing: the PIN field is the fallback. Needs a FragmentActivity (MainActivity is one). */
+fun showBiometricPrompt(ctx: Context, onSuccess: () -> Unit) {
+    var c: Context = ctx
+    while (c is ContextWrapper && c !is FragmentActivity) c = c.baseContext
+    val activity = c as? FragmentActivity ?: return
+    BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+    }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Cunner").setSubtitle("Cancel to type your PIN instead.").setAllowedAuthenticators(AUTHENTICATORS).build())
 }
 
 // ---- Emergency contacts ----
@@ -352,7 +407,7 @@ fun ContactsScreen(store: Store, trigger: Trigger, back: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         TextButton(onClick = back, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("‹ Back", color = Ink) }
         Title("Emergency contacts")
-        Small("Up to five people, phoned in this order. Each hears: \"This is an automated call from Cunner, for ${store.holderName.ifEmpty { "you" }}, who has signalled that they are in distress. Press 1 to confirm you have this message.\" If nobody presses 1, the list is called a second time. Tell them to expect it.")
+        Small("Up to five people, phoned in this order. Each hears: \"This is an automated call from Cunner, for ${store.holderName.trim().ifEmpty { "you" }}, who has signalled that they are in distress. Press 1 to confirm you have this message.\" If nobody presses 1, the list is called a second time. Tell them to expect it.")
         Spacer(Modifier.height(12.dp))
         contacts.forEachIndexed { i, c ->
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -63,8 +63,7 @@ class Trigger(private val context: Context, private val store: Store) {
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
                 .setInputData(Data.Builder().putBoolean("test", test).build())
-                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .build()
+                .build()  // not expedited: below Android 12 that needs a foreground service and a notification
             WorkManager.getInstance(context).enqueueUniqueWork(if (test) "test-call" else "trigger", ExistingWorkPolicy.REPLACE, req)
         }
     }
@@ -75,10 +74,10 @@ class TriggerWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val store = (applicationContext as CunnerApp).store
         val test = inputData.getBoolean("test", false)
-        val contacts = store.contacts
+        val contacts = if (test) store.contacts.take(1) else store.contacts  // a test rings the first contact only, so only that one leaves the phone
         if (contacts.isEmpty()) return Result.failure()
         return try {
-            Api.trigger(applicationContext, store, store.holderName, contacts, test)
+            Api.trigger(applicationContext, store, store.holderName.trim(), contacts, test)
             Result.success()
         } catch (e: ApiException) {
             when {
@@ -87,8 +86,11 @@ class TriggerWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 e.status >= 500 && runAttemptCount < 10 -> Result.retry()
                 else -> Result.failure()                                        // 400s: refused, retrying will not help
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (runAttemptCount < 5) Result.retry() else Result.failure()
+            // Play Integrity hiccups (no Play services yet, network, throttling) and anything else unexpected
+            if (runAttemptCount < 10) Result.retry() else Result.failure()
         }
     }
 }

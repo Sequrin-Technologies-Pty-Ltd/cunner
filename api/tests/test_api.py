@@ -229,7 +229,14 @@ class ApiTests(unittest.TestCase):
         status, again = self.trigger(tok)
         self.assertEqual((status, again.get("note"), again["id"]), (200, "already calling", first["id"]))
         self.assertEqual(len(self.h.placed()), 1)  # not called twice
-        for i in range(4):
+        # once that chain has ended, a new signal inside the ten minutes starts a new chain
+        self.db.put("calls", "all", first["id"], {**self.db.get("calls", "all", first["id"]), "status": "exhausted"})
+        self.now += timedelta(minutes=2)
+        status, third = self.trigger(tok)
+        self.assertEqual((status, third.get("note")), (200, None))
+        self.assertNotEqual(third["id"], first["id"])
+        self.assertEqual(len(self.h.placed()), 2)
+        for i in range(3):
             self.now += server.TRIGGER_EVERY
             self.assertEqual(self.trigger(tok)[0], 200)
         self.now += server.TRIGGER_EVERY

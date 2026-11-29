@@ -135,10 +135,12 @@ class Api:
                     return 429, {"error": "test call limit reached for today"}
                 contacts = contacts[:1]
             else:
-                if inst.get("last_trigger") and now - datetime.fromisoformat(inst["last_trigger"]) < TRIGGER_EVERY:
-                    open_row = self.db.get("calls", "all", inst.get("last_id") or "")
-                    return 200, {"id": inst.get("last_id"), "status": (open_row or {}).get("status", "calling"),
-                                 "note": "already calling"}
+                open_row = self.db.get("calls", "all", inst.get("last_id") or "") if inst.get("last_trigger") and \
+                    now - datetime.fromisoformat(inst["last_trigger"]) < TRIGGER_EVERY else None
+                if open_row and open_row.get("status") in ("calling", "waiting"):
+                    # a double press while the calls are still going: the same chain, not a second one. A chain that
+                    # has ended (exhausted, confirmed, failed) does not block a new signal.
+                    return 200, {"id": inst["last_id"], "status": open_row["status"], "note": "already calling"}
                 if inst["day_triggers"] >= TRIGGERS_PER_DAY:
                     return 429, {"error": "trigger limit reached for today"}
             day = self.db.get("counters", "all", _day(now)) or {"triggers": 0}

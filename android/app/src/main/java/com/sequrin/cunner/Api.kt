@@ -23,20 +23,26 @@ object Api {
     private suspend fun call(method: String, path: String, body: ByteArray? = null, headers: Map<String, String> = emptyMap()): JSONObject =
         withContext(Dispatchers.IO) {
             val c = URL("$base$path").openConnection() as HttpURLConnection
-            c.requestMethod = method
-            c.connectTimeout = 15_000
-            c.readTimeout = 30_000
-            c.setRequestProperty("Content-Type", "application/json")
-            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            if (body != null) {
-                c.doOutput = true
-                c.outputStream.use { it.write(body) }
+            try {
+                c.requestMethod = method
+                c.connectTimeout = 15_000
+                c.readTimeout = 30_000
+                c.setRequestProperty("Content-Type", "application/json")
+                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                if (body != null) {
+                    c.doOutput = true
+                    c.outputStream.use { it.write(body) }
+                }
+                val status = c.responseCode
+                val text = try { (if (status < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "" } catch (e: IOException) { "" }
+                val json = try { if (text.isBlank()) JSONObject() else JSONObject(text) } catch (e: Exception) { JSONObject() }
+                if (status >= 400) throw ApiException(json.optString("error", "request failed"), status)
+                json
+            } catch (e: IOException) {
+                throw ApiException("no connection")  // connect, write or read failed: status 0, the worker retries
+            } finally {
+                c.disconnect()
             }
-            val status = try { c.responseCode } catch (e: IOException) { throw ApiException("no connection") }
-            val text = try { (if (status < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "" } catch (e: IOException) { "" }
-            val json = try { if (text.isBlank()) JSONObject() else JSONObject(text) } catch (e: Exception) { JSONObject() }
-            if (status >= 400) throw ApiException(json.optString("error", "request failed"), status)
-            json
         }
 
     /** A Play Integrity token bound to nonce (the classic request; the server checks the nonce). Debug builds made

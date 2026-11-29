@@ -2,11 +2,12 @@ package com.sequrin.cunner
 
 import android.os.Bundle
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 
-class MainActivity : ComponentActivity() {
+// A FragmentActivity (not ComponentActivity) because BiometricPrompt needs one. setContent and dispatchKeyEvent are unchanged.
+class MainActivity : FragmentActivity() {
     private lateinit var trigger: Trigger
 
     override fun onCreate(savedInstanceState: Bundle?) {
