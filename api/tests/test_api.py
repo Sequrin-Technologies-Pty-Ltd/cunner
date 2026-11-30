@@ -25,9 +25,12 @@ class FakeHTTP:
     def __init__(self):
         self.posts, self.n, self.refuse, self.down, self.registered = [], 0, set(), False, True
         self.ok = []  # the calls the provider accepted
+        self.headers = []  # the headers sent with each call placed
 
     def post(self, url, auth=None, timeout=None, data=None, json_body=None, headers=None):
         self.posts.append((url, data))
+        if url.endswith("/Calls.json"):
+            self.headers.append(headers)
         resp = mock.Mock()
         to = (data or {}).get("To")
         if url.endswith("/Calls.json") and (to in self.refuse or self.down):
@@ -255,10 +258,28 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.trigger(tok, test=True)[0], 429)
         self.assertEqual(self.trigger(tok)[0], 200)  # a real trigger is not blocked by the test
 
-    def test_global_daily_cap(self):
+    def test_global_daily_cap_counts_real_alerts_only(self):
         with mock.patch.object(server, "GLOBAL_PER_DAY", 1):
+            self.assertEqual(self.trigger(self.install(), test=True)[0], 200)   # a test does not use the alert cap
             self.assertEqual(self.trigger(self.install())[0], 200)
             self.assertEqual(self.trigger(self.install())[0], 503)
+            self.assertEqual(self.trigger(self.install(), test=True)[0], 200)   # and the cap does not block tests
+
+    def test_hourly_test_cap_tells_the_app_to_try_later(self):
+        with mock.patch.object(server, "TESTS_PER_HOUR", 1):
+            self.assertEqual(self.trigger(self.install(), test=True)[0], 200)
+            status, body = self.trigger(self.install(), test=True)
+            self.assertEqual((status, body["error"]), (429, "test calls are busy right now, try again later"))
+            self.assertEqual(self.trigger(self.install())[0], 200)              # real alerts are unaffected
+            self.now += timedelta(hours=1)
+            self.assertEqual(self.trigger(self.install(), test=True)[0], 200)
+
+    def test_test_calls_are_low_priority_on_the_line(self):
+        tok = self.install()
+        self.trigger(tok, test=True)
+        self.trigger(tok)
+        headers = [h for h in self.h.headers if h]
+        self.assertEqual(headers, [{"X-Priority": "low"}, {"X-Priority": "high"}])
 
     def test_health_and_tick(self):
         self.assertEqual(self.api.health(), (200, {"ok": True}))

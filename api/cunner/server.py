@@ -12,9 +12,10 @@ https://api-cunner.sequrin.com). Four things, nothing else:
 The trigger carries the contacts: Cunner keeps no list of anyone's contacts. The call row lives only while the
 calls run (calls.KEEP), and the install table holds a hashed token, dates and counters, never a name or a number.
 
-Limits (per install): one trigger per TRIGGER_EVERY, TRIGGERS_PER_DAY a day, one test call a day; and a global cap
-of GLOBAL_PER_DAY triggers a day as a brake on abuse of the line. Settings beyond calls.py's and integrity.py's:
-DB_PATH, LISTEN_PORT, LOG_LEVEL."""
+Limits (per install): one trigger per TRIGGER_EVERY, TRIGGERS_PER_DAY a day, one test call a day. Globally: real
+alerts are capped at GLOBAL_PER_DAY a day as a brake on abuse of the line, and test calls at TESTS_PER_HOUR an hour so
+a busy day of tests can never crowd out an alert (over the hour the app is told to try later). Settings beyond
+calls.py's and integrity.py's: DB_PATH, LISTEN_PORT, LOG_LEVEL, GLOBAL_PER_DAY, TESTS_PER_HOUR."""
 import hashlib
 import hmac
 import json
@@ -36,7 +37,8 @@ log = logging.getLogger("cunner-api")
 TRIGGER_EVERY = timedelta(minutes=10)
 TRIGGERS_PER_DAY = 5
 TESTS_PER_DAY = 1
-GLOBAL_PER_DAY = int(os.environ.get("GLOBAL_PER_DAY") or 100)
+GLOBAL_PER_DAY = int(os.environ.get("GLOBAL_PER_DAY") or 500)   # real alerts a day, all installs together
+TESTS_PER_HOUR = int(os.environ.get("TESTS_PER_HOUR") or 120)   # test calls an hour, all installs together
 NONCE_TTL = timedelta(minutes=10)
 MAX_BODY = 16 * 1024
 PHONE = re.compile(r"^\+[1-9]\d{7,14}$")  # E.164
@@ -52,6 +54,10 @@ def _iso(t):
 
 def _day(t):
     return t.astimezone(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _hour(t):
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H")
 
 
 def _hash(token):
@@ -143,12 +149,20 @@ class Api:
                     return 200, {"id": inst["last_id"], "status": open_row["status"], "note": "already calling"}
                 if inst["day_triggers"] >= TRIGGERS_PER_DAY:
                     return 429, {"error": "trigger limit reached for today"}
-            day = self.db.get("counters", "all", _day(now)) or {"triggers": 0}
-            if day["triggers"] >= GLOBAL_PER_DAY:
-                log.warning("global daily cap reached")
-                return 503, {"error": "the service is over its daily limit"}
-            day["triggers"] += 1
-            self.db.put("counters", "all", _day(now), day)
+            if test:
+                hour = self.db.get("counters", "all", "tests:" + _hour(now)) or {"tests": 0}
+                if hour["tests"] >= TESTS_PER_HOUR:
+                    log.info("hourly test cap reached")
+                    return 429, {"error": "test calls are busy right now, try again later"}
+                hour["tests"] += 1
+                self.db.put("counters", "all", "tests:" + _hour(now), hour)
+            else:
+                day = self.db.get("counters", "all", _day(now)) or {"triggers": 0}
+                if day["triggers"] >= GLOBAL_PER_DAY:
+                    log.warning("global daily cap reached")
+                    return 503, {"error": "the service is over its daily limit"}
+                day["triggers"] += 1
+                self.db.put("counters", "all", _day(now), day)
             eid = secrets.token_urlsafe(12)
             inst["last_id"] = eid
             if test:
@@ -160,7 +174,7 @@ class Api:
                 inst["last_trigger"] = _iso(now)
             self.db.put("installs", "all", h, inst)
         text = calls.script(str(body.get("name") or ""), self.caller.spoken if self.caller else calls.SPOKEN_NAME, test)
-        row = calls.start(self.db, self.caller, eid, contacts, text, now)
+        row = calls.start(self.db, self.caller, eid, contacts, text, now, test)
         log.info("%s %s: %d contact(s), %s", "test" if test else "trigger", eid, len(contacts), row["status"])
         return 200, {"id": eid, "status": row["status"]}
 
@@ -194,7 +208,7 @@ class Api:
                 self.db.delete("nonces", "all", rk)
         cut = _day(now - timedelta(days=7))
         for rk, _ in self.db.query("counters", "all"):
-            if rk < cut:
+            if rk.replace("tests:", "")[:10] < cut:
                 self.db.delete("counters", "all", rk)
 
 

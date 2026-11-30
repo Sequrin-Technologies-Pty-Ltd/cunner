@@ -60,12 +60,14 @@ class Caller:
     def url(self, path, **query):
         return f"{self.base}/calls/{path}?" + "&".join(f"{k}={quote(str(v), safe='')}" for k, v in sorted(query.items()))
 
-    def place(self, to, twiml, status_url):
-        """Starts a call; returns its sid. Raises on a refusal (bad number, line down), which counts as not reached."""
+    def place(self, to, twiml, status_url, priority="high"):
+        """Starts a call; returns its sid. Raises on a refusal (bad number, line down), which counts as not reached.
+        priority "low" marks a test call: the voice bridge hands free lines to real alerts first (X-Priority; a real
+        Twilio ignores the header)."""
         r = self.http.post(f"{self.api}/Accounts/{self.account}/Calls.json", auth=self.auth, timeout=15,
                            data={"To": to, "From": self.sender, "Twiml": twiml, "Timeout": RING_SECONDS,
                                  "StatusCallback": status_url, "StatusCallbackMethod": "POST",
-                                 "StatusCallbackEvent": "completed"})
+                                 "StatusCallbackEvent": "completed"}, headers={"X-Priority": priority})
         r.raise_for_status()
         return r.json()["sid"]
 
@@ -120,10 +122,10 @@ def _iso(t):
     return t.astimezone(timezone.utc).isoformat()
 
 
-def start(db, caller, eid, contacts, text, now):
+def start(db, caller, eid, contacts, text, now, test=False):
     """Opens the calls for a trigger. contacts: [{"name", "phone"}] in calling order. Returns the row."""
     row = {"id": eid, "contacts": json.dumps(contacts[:MAX_CONTACTS]), "script": text, "i": 0, "round": 0,
-           "sid": None, "placed_at": None, "ack_at": None, "log": "[]", "opened": _iso(now)}
+           "sid": None, "placed_at": None, "ack_at": None, "log": "[]", "opened": _iso(now), "test": bool(test)}
     if caller is None:
         row["status"] = "not_configured"
     elif not contacts:
@@ -164,7 +166,8 @@ def _dial(db, caller, row, now):
         c = contacts[row["i"]]
         q = {"c": row["id"], "n": row["i"], "r": row["round"]}
         try:
-            sid = caller.place(c["phone"], caller.twiml(row["script"], caller.url("gather", **q)), caller.url("status", **q))
+            sid = caller.place(c["phone"], caller.twiml(row["script"], caller.url("gather", **q)), caller.url("status", **q),
+                               "low" if row.get("test") else "high")
         except Exception as e:
             if provider_down(e):
                 first = row.get("status") != "waiting"
